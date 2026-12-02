@@ -787,6 +787,52 @@ class DataBinderTests {
 		assertThat(ObjectUtils.containsElement(disallowedFields, "someMap[key4]")).isTrue();
 	}
 
+	@Test
+	void bindingWithDisallowedIndexedFieldsAndTrailingCharactersAfterKey() {
+		IndexedTestBean tb = new IndexedTestBean();
+		DataBinder binder = new DataBinder(tb);
+		binder.setDisallowedFields("map[key1].name", "array[0].name");
+
+		MutablePropertyValues mapPvs = new MutablePropertyValues();
+		mapPvs.add("map[key1]x.name", "hacked");
+		assertThatExceptionOfType(InvalidPropertyException.class).isThrownBy(() -> binder.bind(mapPvs));
+
+		MutablePropertyValues arrayPvs = new MutablePropertyValues();
+		arrayPvs.add("array[0]x.name", "hacked");
+		assertThatExceptionOfType(InvalidPropertyException.class).isThrownBy(() -> binder.bind(arrayPvs));
+
+		assertThat(((TestBean) tb.getMap().get("key1")).getName()).isEqualTo("name4");
+		assertThat(tb.getArray()[0].getName()).isEqualTo("name0");
+	}
+
+	@Test
+	void bindingWithAllowedFieldPatternAndTrailingCharactersAfterKey() {
+		TestBean tb = new TestBean();
+		DataBinder binder = new DataBinder(tb);
+		binder.setAllowedFields("*Name");
+
+		MutablePropertyValues pvs = new MutablePropertyValues();
+		pvs.add("someMap[role]Name", "admin");
+		assertThatExceptionOfType(InvalidPropertyException.class).isThrownBy(() -> binder.bind(pvs));
+
+		assertThat(tb.getSomeMap()).isEmpty();
+	}
+
+	@ParameterizedTest  // gh-36999
+	@ValueSource(strings = {"spouse.[.name", "spouse.].name", "spouse.[X.name", "spouse.X[.name"})
+	void bindingWithDisallowedNestedFieldAndUnbalancedBrackets(String field) {
+		TestBean tb = new TestBean();
+		tb.setSpouse(new TestBean("kerry"));
+		DataBinder binder = new DataBinder(tb);
+		binder.setDisallowedFields("spouse.name");
+
+		MutablePropertyValues pvs = new MutablePropertyValues();
+		pvs.add(field, "hacked");
+		binder.bind(pvs);
+
+		assertThat(tb.getSpouse().getName()).isEqualTo("kerry");
+	}
+
 	/**
 	 * Tests for required field, both null, non-existing and empty strings.
 	 */
